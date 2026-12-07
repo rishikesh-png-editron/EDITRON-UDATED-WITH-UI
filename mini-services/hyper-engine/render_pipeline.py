@@ -23,7 +23,7 @@ sys.path.append(os.path.join(BASE_DIR, "..", "..", "src", "backend", "cut_engine
 try:
     from silence import detect_silences
 except ImportError:
-    logger.error("Could not import detect_silences from cut_engine")
+    print("Could not import detect_silences from cut_engine", file=sys.stderr)
 
 class HyperCaptionsPipeline:
     def __init__(self):
@@ -117,7 +117,11 @@ class HyperCaptionsPipeline:
 if __name__ == "__main__":
     import sys
     if len(sys.argv) < 3:
-        print("Usage: python render_pipeline.py <video_path> <style_id>")
+        print("Usage: python render_pipeline.py <video_path> <style_id> [output_path] [brolls_json]")
+        sys.exit(2)
     else:
+        output_arg = sys.argv[3] if len(sys.argv) > 3 else "output_final.mp4"
+        brolls_arg = json.loads(sys.argv[4]) if len(sys.argv) > 4 else None
         pipeline = HyperCaptionsPipeline()
-        pipeline.run(sys.argv[1], style_id=sys.argv[2])
+        result = pipeline.run(sys.argv[1], style_id=sys.argv[2], output_path=output_arg, brolls=brolls_arg)
+        sys.exit(0 if result else 1)

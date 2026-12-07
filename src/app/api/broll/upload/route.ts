@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
 import { nanoid } from "nanoid";
-import { exec } from "child_process";
+import { execFile } from "child_process";
 import { promisify } from "util";
 
-const execPromise = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 export const runtime = "nodejs";
 
@@ -48,7 +48,9 @@ export async function POST(req: NextRequest) {
     if (extension === ".mp4" || extension === ".mov") {
       try {
         // Extract frame at 0.1s, size 320x180
-        await execPromise(`ffmpeg -ss 0.1 -i "${filePath}" -vframes 1 -s 320x180 "${thumbPath}"`);
+        await execFileAsync("ffmpeg", ["-ss", "0.1", "-i", filePath, "-vframes", "1", "-s", "320x180", thumbPath], {
+          timeout: 60_000,
+        });
       } catch (e) {
         console.error("Thumbnail generation failed:", e);
       }

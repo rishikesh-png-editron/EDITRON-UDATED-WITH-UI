@@ -6,6 +6,7 @@ import { tmpdir } from "os";
 import { randomUUID } from "crypto";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import { heavyJobs, QueueFullError } from "@/lib/job-queue";
 
 const execFileAsync = promisify(execFile);
 
@@ -56,6 +57,10 @@ export async function POST(req: NextRequest) {
     await writeFile(tempPath, buffer);
 
     try {
+      // Heavy work runs through the shared job limiter so only a few videos
+      // are processed at once; other users wait in line instead of
+      // overloading the server.
+      return await heavyJobs.run(async () => {
       // --- STEP 1: CUT ENGINE (The AI Auto-Cut) ---
       // We run the bridge.py script as a subprocess to perform the "Tightening"
       const cutBridgePath = join(process.cwd(), "src", "backend", "cut_engine", "bridge.py");
@@ -139,13 +144,19 @@ export async function POST(req: NextRequest) {
         tightenedVideoUrl: tightenedPath, // Send the cut video back to the client
         elapsedMs: Date.now() - startedAt,
       });
-
+      });
     } finally {
       try {
         await unlink(tempPath);
       } catch {}
     }
   } catch (err: unknown) {
+    if (err instanceof QueueFullError) {
+      return NextResponse.json(
+        { success: false, error: err.message, busy: true, elapsedMs: Date.now() - startedAt },
+        { status: 503, headers: { "Retry-After": String(err.retryAfterSeconds) } }
+      );
+    }
     const message = err instanceof Error ? err.message : "Unknown error";
     return NextResponse.json({ success: false, error: message, elapsedMs: Date.now() - startedAt }, { status: 500 });
   }
